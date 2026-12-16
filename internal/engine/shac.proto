@@ -1,0 +1,122 @@
+// Copyright 2023 The Shac Authors
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package engine;
+
+option go_package = "go.fuchsia.dev/shac-project/shac/internal/engine";
+
+// Document is the root message being decoded in a shac.textproto.
+message Document {
+  // Minimum shac version that is required to run this check. This enables
+  // printing a better error message. It is a semver string.
+  string min_shac_version = 1;
+  // When set to true, it is allowed to have checks that access the network.
+  bool allow_network = 2;
+  // Full list of all loaded package dependencies.
+  Requirements requirements = 3;
+  // Field 4 was previously `Sum sum`.
+  reserved 4;
+  reserved "sum";
+  // When set, refers to a local copy to use.
+  string vendor_path = 5;
+  // File paths to ignore/un-ignore. Syntax matches that of .gitignore. See
+  // https://git-scm.com/docs/gitignore.
+  repeated string ignore = 6;
+  // Whether to allow checks write access to the SCM root directory.
+  // TODO(olivernewman): Remove this option once named caches and pass-throughs
+  // are implemented.
+  bool writable_root = 7;
+  repeated Var vars = 8;
+  // Environment variables to pass through the sandbox.
+  repeated PassthroughEnv passthrough_env = 9;
+
+  // Allowed properties for findings.
+  // To disallow any properties, explicitly specify an empty AllowedProperties.
+  AllowedProperties allowed_findings_properties = 10;
+
+  // File paths to ignore/un-ignore during test discovery. Syntax matches that of .gitignore. See
+  // https://git-scm.com/docs/gitignore.
+  repeated string ignore_tests = 11;
+}
+
+// Var specifies a variable that may be passed into checks at runtime by the
+// --var flag and accessed via `ctx.vars.get(name)`.
+//
+// Vars are intentionally limited in usefulness so they can only be used for
+// passing through opaque configuration strings, not for controlling behavior,
+// which would introduce the potential for divergence between environments.
+message Var {
+  // name is the name of the variable, as specified on the command line and as
+  // passed into `ctx.vars.get()`.
+  string name = 1;
+  // desc is an optional description of the meaning of the variable.
+  string description = 2;
+  // default is the default value of the variable. It may be left unspecified,
+  // in which case the default is the empty string.
+  string default = 3;
+}
+
+// PassthroughEnv specifies an environment variable that should be passed
+// through into the sandbox.
+message PassthroughEnv {
+  // The name of the environment variable, e.g. "FOO".
+  string name = 1;
+  // Whether the environment variable's value is a file path that sandboxed
+  // processes should be granted access to.
+  bool is_path = 2;
+  // If is_path is true, whether to mount the file/directory as writeable.
+  bool writeable = 3;
+}
+
+// Requirements lists all the external dependencies, both direct and transitive
+// (indirect). When vendor_path is not set, remote dependencies are cached under
+// $SHAC_CACHE_DIR/pkgs (or the user cache directory).
+message Requirements {
+  // direct are packages referenced by the starlark code via a load() statement.
+  repeated Dependency direct = 1;
+  // indirect are packages referenced by direct dependencies or transitively.
+  repeated Dependency indirect = 2;
+}
+
+// Dependency is a starlark package containing a api.star file that will be
+// loaded and become available through a load("@...") statement.
+message Dependency {
+  // url is the URL to the resource without the schema, e.g.
+  // "github.com/shac/generic-checks".
+  string url = 1;
+  // alias is an optional shorthand alias. This is how this is referenced to in
+  // load() statements.
+  string alias = 2;
+  // version is the pinned 40-character lowercase hex Git commit SHA.
+  // Optional when local_path or Document.vendor_path is set.
+  string version = 3;
+  // local_path is an optional clean slash-separated path to a local checkout
+  // of this dependency, relative to the shac.textproto root directory (may
+  // traverse parent directories via ".."). When set, shac loads the package
+  // directly from this directory instead of Document.vendor_path or fetching
+  // from git, and version is optional.
+  string local_path = 4;
+}
+
+// Property is a property name.
+message Property {
+  string name = 1;
+}
+
+// AllowedProperties is a sequence of allowed properties.
+message AllowedProperties {
+  repeated Property properties = 1;
+}
