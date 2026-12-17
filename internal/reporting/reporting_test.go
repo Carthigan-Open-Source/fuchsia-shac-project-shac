@@ -19,6 +19,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,22 +50,22 @@ func TestBasic(t *testing.T) {
 	r := basic{out: &buf}
 	ctx := t.Context()
 	// No context.
-	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message1", "", "", engine.Span{}, nil, nil); err != nil {
+	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message1", "", "", engine.Span{}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// Only a file.
-	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message2", "", "testdata/file.txt", engine.Span{}, nil, nil); err != nil {
+	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message2", "", "testdata/file.txt", engine.Span{}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// File and line number. More than this is ignored.
-	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message3", "", "testdata/file.txt", engine.Span{Start: engine.Cursor{Line: 10}}, nil, nil); err != nil {
+	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message3", "", "testdata/file.txt", engine.Span{Start: engine.Cursor{Line: 10}}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	p := map[string]string{
 		"str1": "foo",
 		"str2": "bar",
 	}
-	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message4", "", "", engine.Span{}, nil, p); err != nil {
+	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message4", "", "", engine.Span{}, nil, nil, p); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.EmitArtifact(ctx, "mycheck", "", "testdata/file.txt", []byte("content")); err == nil {
@@ -113,10 +115,10 @@ func TestBasic_Quiet(t *testing.T) {
 	r := basic{out: &buf, quiet: true}
 	ctx := t.Context()
 	// Findings are always reported, whatever their level.
-	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message1", "", "testdata/file.txt", engine.Span{}, nil, nil); err != nil {
+	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message1", "", "testdata/file.txt", engine.Span{}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.EmitFinding(ctx, "badcheck", engine.Error, "message2", "", "testdata/file.txt", engine.Span{Start: engine.Cursor{Line: 10}}, nil, nil); err != nil {
+	if err := r.EmitFinding(ctx, "badcheck", engine.Error, "message2", "", "testdata/file.txt", engine.Span{Start: engine.Cursor{Line: 10}}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	start := time.Now()
@@ -147,40 +149,40 @@ func TestGitHub(t *testing.T) {
 	r := github{out: &buf}
 	ctx := t.Context()
 	// No context.
-	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message1", "", "", engine.Span{}, nil, nil); err != nil {
+	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message1", "", "", engine.Span{}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// Only a file.
-	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message2", "", "testdata/file.txt", engine.Span{}, nil, nil); err != nil {
+	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message2", "", "testdata/file.txt", engine.Span{}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// File and line number.
-	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message3", "", "testdata/file.txt", engine.Span{Start: engine.Cursor{Line: 10}}, nil, nil); err != nil {
+	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message3", "", "testdata/file.txt", engine.Span{Start: engine.Cursor{Line: 10}}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// File, line number and column.
-	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message4", "", "testdata/file.txt", engine.Span{Start: engine.Cursor{Line: 10, Col: 1}}, nil, nil); err != nil {
+	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message4", "", "testdata/file.txt", engine.Span{Start: engine.Cursor{Line: 10, Col: 1}}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// File, two line numbers.
-	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message5", "", "testdata/file.txt", engine.Span{Start: engine.Cursor{Line: 10}, End: engine.Cursor{Line: 12}}, nil, nil); err != nil {
+	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message5", "", "testdata/file.txt", engine.Span{Start: engine.Cursor{Line: 10}, End: engine.Cursor{Line: 12}}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// file, start and end span on separate lines.
-	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message6", "", "testdata/file.txt", engine.Span{Start: engine.Cursor{Line: 10, Col: 1}, End: engine.Cursor{Line: 12, Col: 2}}, nil, nil); err != nil {
+	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message6", "", "testdata/file.txt", engine.Span{Start: engine.Cursor{Line: 10, Col: 1}, End: engine.Cursor{Line: 12, Col: 2}}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// handle edge cases around end column being unset despite a start column being provided
-	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message7", "", "testdata/file.txt", engine.Span{Start: engine.Cursor{Line: 10, Col: 1}, End: engine.Cursor{Line: 12}}, nil, nil); err != nil {
+	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message7", "", "testdata/file.txt", engine.Span{Start: engine.Cursor{Line: 10, Col: 1}, End: engine.Cursor{Line: 12}}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// handle edge cases around start  column being 0 and providing an end column
-	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message8", "", "testdata/file.txt", engine.Span{Start: engine.Cursor{Line: 10}, End: engine.Cursor{Line: 12, Col: 2}}, nil, nil); err != nil {
+	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message8", "", "testdata/file.txt", engine.Span{Start: engine.Cursor{Line: 10}, End: engine.Cursor{Line: 12, Col: 2}}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// properties
 	p := map[string]string{"foo": "bar"}
-	if err := r.EmitFinding(ctx, "mycheck", engine.Warning, "message9", "", "", engine.Span{}, nil, p); err != nil {
+	if err := r.EmitFinding(ctx, "mycheck", engine.Warning, "message9", "", "", engine.Span{}, nil, nil, p); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.EmitArtifact(ctx, "mycheck", "", "testdata/file.txt", []byte("content")); err == nil {
@@ -410,7 +412,7 @@ func TestInteractive_Finding(t *testing.T) {
 			// Note that many of the ANSI code are hacked out in ansi_test.go.
 			r := interactive{out: colorable.NewNonColorable(&buf)}
 			ctx := t.Context()
-			if err := r.EmitFinding(ctx, "mycheck", l.l, "message1", "testdata", l.filepath, l.span, nil, nil); err != nil {
+			if err := r.EmitFinding(ctx, "mycheck", l.l, "message1", "testdata", l.filepath, l.span, nil, nil, nil); err != nil {
 				t.Fatal(err)
 			}
 			if err := r.Close(); err != nil {
@@ -457,7 +459,7 @@ func TestInteractive_Quiet(t *testing.T) {
 	r := interactive{out: colorable.NewNonColorable(&buf), quiet: true}
 	ctx := t.Context()
 	// Findings are always reported, whatever their level.
-	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message1", "", "", engine.Span{}, nil, nil); err != nil {
+	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "message1", "", "", engine.Span{}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	start := time.Now()
@@ -500,6 +502,7 @@ func TestSARIF(t *testing.T) {
 		engine.Span{},
 		nil,
 		nil,
+		nil,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -518,6 +521,7 @@ func TestSARIF(t *testing.T) {
 			End:   engine.Cursor{Line: 6, Col: 2},
 		},
 		[]string{"blah", "meh"},
+		nil,
 		props,
 	); err != nil {
 		t.Fatal(err)
@@ -533,6 +537,7 @@ func TestSARIF(t *testing.T) {
 		engine.Span{
 			Start: engine.Cursor{Line: 2, Col: 3},
 		},
+		nil,
 		nil,
 		nil,
 	); err != nil {
@@ -713,6 +718,269 @@ func TestSARIF(t *testing.T) {
 	if diff := cmp.Diff(&want, &got, protocmp.Transform()); diff != "" {
 		t.Errorf("SARIF diff (-want +got):\n%s", diff)
 	}
+}
+
+func TestBasic_Edits(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	r := basic{out: &buf}
+	ctx := t.Context()
+
+	// Single whole-file edit without primary span.
+	if err := r.EmitFinding(ctx, "guards", engine.Warning, "bad guard", "", "a.h", engine.Span{}, nil, []engine.Edit{
+		{Replacement: "fixed\n"},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Multiple edits with primary span and properties.
+	if err := r.EmitFinding(ctx, "tidy", engine.Error, "use std::move", "", "foo.cc", engine.Span{Start: engine.Cursor{Line: 12}}, nil, []engine.Edit{
+		{Span: engine.Span{Start: engine.Cursor{Line: 1, Col: 1}, End: engine.Cursor{Line: 1, Col: 1}}, Replacement: "#include <utility>\n"},
+		{Span: engine.Span{Start: engine.Cursor{Line: 12, Col: 18}, End: engine.Cursor{Line: 12, Col: 19}}, Replacement: "std::move(s)"},
+	}, map[string]string{"k": "v"}); err != nil {
+		t.Fatal(err)
+	}
+	// Findings with many edits still omit edit summaries in basic output.
+	many := make([]engine.Edit, 7)
+	for i := range many {
+		many[i] = engine.Edit{Span: engine.Span{Start: engine.Cursor{Line: i + 1}}, Replacement: "x\n"}
+	}
+	if err := r.EmitFinding(ctx, "fmt", engine.Notice, "reformat", "", "b.py", engine.Span{}, nil, many, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	want := "[guards/warning] a.h: bad guard\n" +
+		"[tidy/error] foo.cc(12): use std::move properties: {\"k\":v}\n" +
+		"[fmt/notice] b.py: reformat\n"
+	if diff := cmp.Diff(want, buf.String()); diff != "" {
+		t.Fatalf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestGitHub_Edits(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	r := github{out: &buf}
+	ctx := t.Context()
+
+	// Normal finding without edits still escapes %, \r, \n unconditionally.
+	if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "50% ok\nnext", "", "a.py", engine.Span{Start: engine.Cursor{Line: 1}}, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Primary span unset, message contains %, \r, \n.
+	if err := r.EmitFinding(ctx, "mycheck", engine.Error, "100% bad\r\nline2", "", "a.py", engine.Span{}, nil, []engine.Edit{
+		{Span: engine.Span{Start: engine.Cursor{Line: 1, Col: 1}, End: engine.Cursor{Line: 1, Col: 1}}, Replacement: "import x\n"},
+		{Span: engine.Span{Start: engine.Cursor{Line: 5, Col: 2}, End: engine.Cursor{Line: 5, Col: 6}}, Replacement: "x.y()"},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Primary span set.
+	if err := r.EmitFinding(ctx, "mycheck", engine.Warning, "fix lines", "", "a.py", engine.Span{Start: engine.Cursor{Line: 3}}, nil, []engine.Edit{
+		{Span: engine.Span{Start: engine.Cursor{Line: 2}, End: engine.Cursor{Line: 4}}, Replacement: "new\n"},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	// More than 5 edits truncates summary list.
+	many := make([]engine.Edit, 7)
+	for i := range many {
+		many[i] = engine.Edit{Span: engine.Span{Start: engine.Cursor{Line: i + 1}}, Replacement: "x\n"}
+	}
+	if err := r.EmitFinding(ctx, "fmt", engine.Notice, "reformat", "", "b.py", engine.Span{}, nil, many, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	want := "::notice ::file=a.py,line=1,title=mycheck::50%25 ok%0Anext\n" +
+		"::error ::file=a.py,title=mycheck::100%25 bad%0D%0Aline2 (2 edits: 1:1-1:1, 5:2-5:6)\n" +
+		"::warning ::file=a.py,line=3,title=mycheck::fix lines (1 edit: lines 2-4)\n" +
+		"::notice ::file=b.py,title=fmt::reformat (7 edits: line 1, line 2, line 3, line 4, line 5, +2 more)\n"
+	if diff := cmp.Diff(want, buf.String()); diff != "" {
+		t.Fatalf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestInteractive_Edits(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+
+	t.Run("primary span with distant edits, insertion, deletion, multiline, trailing newline", func(t *testing.T) {
+		t.Parallel()
+		var buf bytes.Buffer
+		r := interactive{out: colorable.NewNonColorable(&buf)}
+		edits := []engine.Edit{
+			{Span: engine.Span{Start: engine.Cursor{Line: 1, Col: 1}, End: engine.Cursor{Line: 1, Col: 1}}, Replacement: "Header\n"},
+			{Span: engine.Span{Start: engine.Cursor{Line: 5, Col: 1}, End: engine.Cursor{Line: 5, Col: 4}}, Replacement: "Big"},
+			{Span: engine.Span{Start: engine.Cursor{Line: 5, Col: 4}, End: engine.Cursor{Line: 5, Col: 7}}, Replacement: ""},
+			{Span: engine.Span{Start: engine.Cursor{Line: 7, Col: 1}, End: engine.Cursor{Line: 8, Col: 5}}, Replacement: "All"},
+			{Span: engine.Span{Start: engine.Cursor{Line: 9, Col: 4}}, Replacement: "fig\n"},
+		}
+		if err := r.EmitFinding(ctx, "mycheck", engine.Error, "multi", "testdata", "file.txt", engine.Span{Start: engine.Cursor{Line: 5}}, nil, edits, nil); err != nil {
+			t.Fatal(err)
+		}
+		want := "<R>[<Hc>mycheck<R>/<Re>error<R>] file.txt(5): multi\n" +
+			"\n" +
+			"  A\n" +
+			"  <Re>Little<R>\n" +
+			"  Bit\n" +
+			"\n" +
+			"  edit (1:1-1:1): insert \"Header\\n\"\n" +
+			"  edit (5:1-5:4): \"Lit\" -> \"Big\"\n" +
+			"  edit (5:4-5:7): delete \"tle\"\n" +
+			"  edit (7:1-8:5): \"Of\\nSome\" -> \"All\"\n" +
+			"  edit (9:4-9:eol): \"tent\\n\" -> \"fig\\n\"\n"
+		if diff := cmp.Diff(want, buf.String()); diff != "" {
+			t.Fatalf("mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("single whole-file edit skips preview; multi-edit whole-file omits content", func(t *testing.T) {
+		t.Parallel()
+		var buf bytes.Buffer
+		r := interactive{out: colorable.NewNonColorable(&buf)}
+		// Single whole-file edit without primary span prints only the overview line.
+		if err := r.EmitFinding(ctx, "mycheck", engine.Warning, "rewrite", "testdata", "file.txt", engine.Span{}, nil, []engine.Edit{{Replacement: "// copyright\n"}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		// Whole-file edit in a multi-edit slice omits content preview; long edit truncates cleanly at 80 runes.
+		long := strings.Repeat("é", 90)
+		edits := []engine.Edit{
+			{Replacement: "// copyright\n"},
+			{Span: engine.Span{Start: engine.Cursor{Line: 1, Col: 1}, End: engine.Cursor{Line: 1, Col: 1}}, Replacement: long},
+		}
+		if err := r.EmitFinding(ctx, "mycheck", engine.Warning, "mixed", "testdata", "file.txt", engine.Span{}, nil, edits, nil); err != nil {
+			t.Fatal(err)
+		}
+		want := "<R>[<Hc>mycheck<R>/<Y>warning<R>] file.txt: rewrite\n" +
+			"<R>[<Hc>mycheck<R>/<Y>warning<R>] file.txt: mixed\n" +
+			"  edit (whole file)\n" +
+			fmt.Sprintf("  edit (1:1-1:1): insert %q...\n", strings.Repeat("é", 80))
+		if diff := cmp.Diff(want, buf.String()); diff != "" {
+			t.Fatalf("mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("line-level trailing newline matches file", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, "nonl.txt"), []byte("first\nlast"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		r := interactive{out: colorable.NewNonColorable(&buf)}
+		edits := []engine.Edit{
+			{Span: engine.Span{Start: engine.Cursor{Line: 1}, End: engine.Cursor{Line: 1}}, Replacement: "FIRST\n"},
+			{Span: engine.Span{Start: engine.Cursor{Line: 2}, End: engine.Cursor{Line: 2}}, Replacement: "LAST"},
+		}
+		if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "lines", root, "nonl.txt", engine.Span{}, nil, edits, nil); err != nil {
+			t.Fatal(err)
+		}
+		want := "<R>[<Hc>mycheck<R>/<G>notice<R>] nonl.txt: lines\n" +
+			"  edit (line 1): \"first\\n\" -> \"FIRST\\n\"\n" +
+			"  edit (line 2): \"last\" -> \"LAST\"\n"
+		if diff := cmp.Diff(want, buf.String()); diff != "" {
+			t.Fatalf("mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("out-of-bounds spans do not panic", func(t *testing.T) {
+		t.Parallel()
+		var buf bytes.Buffer
+		r := interactive{out: colorable.NewNonColorable(&buf)}
+		// Keep all 5 OOB cases within maxShown (5) so extractSpanText runs on each.
+		edits := []engine.Edit{
+			{Span: engine.Span{Start: engine.Cursor{Line: 99}}, Replacement: "eof\n"},
+			{Span: engine.Span{Start: engine.Cursor{Line: 1, Col: 99}, End: engine.Cursor{Line: 1, Col: 105}}, Replacement: "oob"},
+			{Span: engine.Span{Start: engine.Cursor{Line: 1, Col: 2}, End: engine.Cursor{Line: 1, Col: 99}}, Replacement: "oob-end"},
+			{Span: engine.Span{Start: engine.Cursor{Line: 1, Col: 3}, End: engine.Cursor{Line: 1, Col: 2}}, Replacement: "inverted"},
+			{Span: engine.Span{Start: engine.Cursor{Line: 1, Col: 1}, End: engine.Cursor{Line: 2, Col: 99}}, Replacement: "ml-oob"},
+		}
+		// Primary span Start.Col exceeds line 1 length ("This", len 4).
+		primary := engine.Span{Start: engine.Cursor{Line: 1, Col: 50}, End: engine.Cursor{Line: 1, Col: 60}}
+		if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "oob", "testdata", "file.txt", primary, nil, edits, nil); err != nil {
+			t.Fatal(err)
+		}
+		want := "<R>[<Hc>mycheck<R>/<G>notice<R>] file.txt(1): oob\n" +
+			"\n" +
+			"  This<G><R>\n" +
+			"  File\n" +
+			"\n" +
+			"  edit (line 99): \"eof\\n\"\n" +
+			"  edit (1:99-1:105): \"oob\"\n" +
+			"  edit (1:2-1:99): \"oob-end\"\n" +
+			"  edit (1:3-1:2): \"inverted\"\n" +
+			"  edit (1:1-2:99): \"ml-oob\"\n"
+		if diff := cmp.Diff(want, buf.String()); diff != "" {
+			t.Fatalf("mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("output is capped at 5 edits", func(t *testing.T) {
+		t.Parallel()
+		var buf bytes.Buffer
+		r := interactive{out: colorable.NewNonColorable(&buf)}
+		edits := make([]engine.Edit, 7)
+		for i := range edits {
+			edits[i] = engine.Edit{
+				Span:        engine.Span{Start: engine.Cursor{Line: i + 1}},
+				Replacement: fmt.Sprintf("L%d\n", i+1),
+			}
+		}
+		if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "many", "testdata", "file.txt", engine.Span{}, nil, edits, nil); err != nil {
+			t.Fatal(err)
+		}
+		want := "<R>[<Hc>mycheck<R>/<G>notice<R>] file.txt: many\n" +
+			"  edit (line 1): \"This\\n\" -> \"L1\\n\"\n" +
+			"  edit (line 2): \"File\\n\" -> \"L2\\n\"\n" +
+			"  edit (line 3): \"Has\\n\" -> \"L3\\n\"\n" +
+			"  edit (line 4): \"A\\n\" -> \"L4\\n\"\n" +
+			"  edit (line 5): \"Little\\n\" -> \"L5\\n\"\n" +
+			"  ... (+2 more)\n"
+		if diff := cmp.Diff(want, buf.String()); diff != "" {
+			t.Fatalf("mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("missing file falls back cleanly while non-ENOENT error propagates", func(t *testing.T) {
+		t.Parallel()
+		var buf bytes.Buffer
+		r := interactive{out: colorable.NewNonColorable(&buf)}
+		edits := []engine.Edit{
+			{Span: engine.Span{Start: engine.Cursor{Line: 1, Col: 1}, End: engine.Cursor{Line: 1, Col: 3}}, Replacement: "xy"},
+		}
+		if err := r.EmitFinding(ctx, "mycheck", engine.Error, "gone", "testdata", "does_not_exist.txt", engine.Span{Start: engine.Cursor{Line: 1}}, nil, edits, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.EmitFinding(ctx, "mycheck", engine.Error, "nofile", "", "", engine.Span{}, nil, edits, nil); err != nil {
+			t.Fatal(err)
+		}
+		want := "<R>[<Hc>mycheck<R>/<Re>error<R>] does_not_exist.txt(1): gone\n" +
+			"  edit (1:1-1:3): \"xy\"\n" +
+			"<R>[<Hc>mycheck<R>/<Re>error<R>] nofile\n" +
+			"  edit (1:1-1:3): \"xy\"\n"
+		if diff := cmp.Diff(want, buf.String()); diff != "" {
+			t.Fatalf("mismatch (-want +got):\n%s", diff)
+		}
+		// Reading a directory returns a non-ErrNotExist I/O error that must propagate.
+		if err := r.EmitFinding(ctx, "mycheck", engine.Error, "dir", "testdata", ".", engine.Span{Start: engine.Cursor{Line: 1}}, nil, edits, nil); err == nil {
+			t.Fatal("expected error when reading a directory, got nil")
+		}
+	})
+
+	t.Run("single-edit OOB start col without end col", func(t *testing.T) {
+		t.Parallel()
+		var buf bytes.Buffer
+		r := interactive{out: colorable.NewNonColorable(&buf)}
+		primary := engine.Span{Start: engine.Cursor{Line: 1, Col: 99}}
+		if err := r.EmitFinding(ctx, "mycheck", engine.Notice, "oob", "testdata", "file.txt", primary, nil, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		want := "<R>[<Hc>mycheck<R>/<G>notice<R>] file.txt(1): oob\n" +
+			"\n" +
+			"  This<G><R>\n" +
+			"  File\n" +
+			"\n"
+		if diff := cmp.Diff(want, buf.String()); diff != "" {
+			t.Fatalf("mismatch (-want +got):\n%s", diff)
+		}
+	})
 }
 
 func init() {

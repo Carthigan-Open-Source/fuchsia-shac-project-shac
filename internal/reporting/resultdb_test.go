@@ -88,7 +88,7 @@ func TestResultDBReporter(t *testing.T) {
 	r.CheckCompleted(
 		ctx, "passing-check", startTime, time.Second, engine.Notice, nil)
 
-	r.EmitFinding(ctx, "props-check", engine.Error, "message with props", "", "bar.py", engine.Span{}, nil, map[string]string{
+	r.EmitFinding(ctx, "props-check", engine.Error, "message with props", "", "bar.py", engine.Span{}, nil, nil, map[string]string{
 		"a": "b",
 		"c": "1",
 	})
@@ -97,7 +97,7 @@ func TestResultDBReporter(t *testing.T) {
 
 	msg := "found an issue"
 	for i := 0; i <= resultDBMaxSummaryHTMLLength; i += len(msg) {
-		r.EmitFinding(ctx, "failing-check", engine.Error, msg, "", "foo.py", engine.Span{}, nil, nil)
+		r.EmitFinding(ctx, "failing-check", engine.Error, msg, "", "foo.py", engine.Span{}, nil, nil, nil)
 	}
 	r.CheckCompleted(
 		ctx, "failing-check", startTime.Add(5*time.Second), 2*time.Second, engine.Error, nil)
@@ -199,6 +199,7 @@ func TestResultDBReporter_TagDeduplication(t *testing.T) {
 			"",
 			"foo.rs",
 			engine.Span{},
+			nil,
 			nil,
 			map[string]string{
 				"other_finding": "finding",
@@ -463,5 +464,26 @@ func TestMaybeTruncateMessage(t *testing.T) {
 				t.Errorf("maybeTruncateMessage(%q, %q, %d, %v) = %q, want %q", tc.msg, tc.tagMsg, tc.maxSize, tc.isHTML, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestLUCI_Edits(t *testing.T) {
+	t.Parallel()
+	l := &luci{liveChecks: map[string]*sinkpb.TestResult{}}
+	edits := []engine.Edit{
+		{Span: engine.Span{Start: engine.Cursor{Line: 1, Col: 1}, End: engine.Cursor{Line: 1, Col: 1}}, Replacement: "#include <utility>\n"},
+		{Span: engine.Span{Start: engine.Cursor{Line: 10, Col: 5}, End: engine.Cursor{Line: 10, Col: 6}}, Replacement: "std::move(x)"},
+	}
+	if err := l.EmitFinding(t.Context(), "tidy", engine.Error, "use <utility>", "", "foo.cc", engine.Span{Start: engine.Cursor{Line: 10}}, nil, edits, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.EmitFinding(t.Context(), "tidy", engine.Warning, "whole", "", "bar.cc", engine.Span{}, nil, []engine.Edit{{Replacement: "x"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := l.getTestResult("tidy").SummaryHtml
+	want := "[tidy/error] foo.cc(10): use &lt;utility&gt;<br>" +
+		"[tidy/warning] bar.cc: whole<br>"
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("mismatch (-want +got):\n%s", diff)
 	}
 }
